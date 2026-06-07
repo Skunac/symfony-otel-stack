@@ -1,0 +1,5 @@
+# Metrics arrive via the remote-write receiver (Collector -> /api/v1/write),
+# so no scrape_configs are needed for this local stack.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s

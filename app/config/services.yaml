@@ -19,5 +19,14 @@ services:
     App\:
         resource: '../src/'
 
-    # add more service definitions when explicit configuration is needed
-    # please note that last definitions always *replace* previous ones
+    # OTel LoggerProvider is bootstrapped by the SDK autoloader (outside the container),
+    # exposed via the static Globals — wire it as a service so Monolog can use it.
+    OpenTelemetry\API\Logs\LoggerProviderInterface:
+        factory: ['OpenTelemetry\API\Globals', 'loggerProvider']
+
+    # Monolog handler that emits records as OTLP log signals.
+    OpenTelemetry\Contrib\Logs\Monolog\Handler:
+        arguments:
+            $loggerProvider: '@OpenTelemetry\API\Logs\LoggerProviderInterface'
+            $level: !php/const Monolog\Level::Debug
+            $bubble: true

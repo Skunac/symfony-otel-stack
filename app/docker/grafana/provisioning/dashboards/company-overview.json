@@ -1,0 +1,245 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 0,
+  "title": "Company Overview",
+  "uid": "company-overview",
+  "tags": ["otel", "company"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "company",
+        "label": "Company",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "definition": "label_values(traces_span_metrics_calls_total, company_id)",
+        "query": { "query": "label_values(traces_span_metrics_calls_total, company_id)", "refId": "company-variable" },
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "trace",
+        "label": "Trace ID",
+        "type": "textbox",
+        "query": "",
+        "current": { "text": "", "value": "" },
+        "description": "Click a row's Trace ID -> 'Show waterfall below', or paste a trace id here, to render the waterfall."
+      }
+    ]
+  },
+  "panels": [
+    {
+      "title": "Request rate by status (company $company)",
+      "type": "timeseries",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 0 },
+      "fieldConfig": { "defaults": { "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum by (http_response_status_code) (rate(traces_span_metrics_calls_total{company_id=\"$company\"}[$__rate_interval]))",
+          "legendFormat": "{{http_response_status_code}}"
+        }
+      ]
+    },
+    {
+      "title": "Request execution times (company $company)",
+      "type": "timeseries",
+      "datasource": { "type": "quickwit-quickwit-datasource", "uid": "quickwit-traces" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "description": "One point per request (duration in ms). Click a point → 'Show waterfall below' to open its trace.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "quickwit-quickwit-datasource", "uid": "quickwit-traces" },
+          "query": "span_attributes.company.id:$company",
+          "metrics": [{ "type": "raw_data", "id": "1" }],
+          "bucketAggs": []
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "span_start_timestamp_nanos",
+                "span_duration_millis",
+                "trace_id",
+                "span_name",
+                "span_attributes.http.route"
+              ]
+            }
+          }
+        },
+        {
+          "id": "partitionByValues",
+          "options": { "fields": ["span_name"], "keepFields": true, "naming": { "asLabels": true } }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "points",
+            "showPoints": "always",
+            "pointSize": 6,
+            "lineWidth": 0,
+            "axisLabel": "duration (ms)"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "span_duration_millis" },
+            "properties": [
+              { "id": "displayName", "value": "${__field.labels.span_name}" },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "${__data.fields.span_name} — show waterfall ↓",
+                    "url": "/d/company-overview/company-overview?var-company=${company}&var-trace=${__data.fields.trace_id}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Traces — recent requests (company $company)",
+      "type": "table",
+      "datasource": { "type": "quickwit-quickwit-datasource", "uid": "quickwit-traces" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "options": { "showHeader": true, "cellHeight": "sm" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "quickwit-quickwit-datasource", "uid": "quickwit-traces" },
+          "query": "span_attributes.company.id:$company",
+          "metrics": [{ "type": "raw_data", "id": "1" }],
+          "bucketAggs": []
+        }
+      ],
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "span_start_timestamp_nanos",
+                "service_name",
+                "span_name",
+                "span_attributes.http.route",
+                "span_attributes.http.response.status_code",
+                "span_duration_millis",
+                "trace_id"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "renameByName": {
+              "span_start_timestamp_nanos": "Time",
+              "service_name": "Service",
+              "span_name": "Operation",
+              "span_attributes.http.route": "Route",
+              "span_attributes.http.response.status_code": "Status",
+              "span_duration_millis": "Duration",
+              "trace_id": "Trace ID"
+            },
+            "indexByName": {
+              "span_start_timestamp_nanos": 0,
+              "service_name": 1,
+              "span_name": 2,
+              "span_attributes.http.route": 3,
+              "span_attributes.http.response.status_code": 4,
+              "span_duration_millis": 5,
+              "trace_id": 6
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": { "fields": "", "sort": [{ "field": "Time", "desc": true }] }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Duration" },
+            "properties": [
+              { "id": "unit", "value": "ms" },
+              { "id": "custom.cellOptions", "value": { "type": "color-background", "mode": "gradient" } },
+              { "id": "color", "value": { "mode": "continuous-GrYlRd" } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Status" },
+            "properties": [
+              { "id": "custom.cellOptions", "value": { "type": "color-background" } },
+              { "id": "thresholds", "value": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "yellow", "value": 400 }, { "color": "red", "value": 500 } ] } }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Trace ID" },
+            "properties": [
+              { "id": "custom.width", "value": 290 },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show waterfall below ↓",
+                    "url": "/d/company-overview/company-overview?var-company=${company}&var-trace=${__value.raw}&${__url_time_range}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "title": "Logs (company $company)",
+      "type": "logs",
+      "datasource": { "type": "quickwit-quickwit-datasource", "uid": "quickwit-logs" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 16 },
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "quickwit-quickwit-datasource", "uid": "quickwit-logs" },
+          "query": "attributes.company.id:$company",
+          "metrics": [{ "type": "logs", "id": "1" }],
+          "bucketAggs": []
+        }
+      ]
+    },
+    {
+      "title": "Trace waterfall — $trace",
+      "type": "traces",
+      "datasource": { "type": "", "uid": "jaeger" },
+      "gridPos": { "h": 14, "w": 24, "x": 0, "y": 26 },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "jaeger", "uid": "jaeger" },
+          "query": "$trace"
+        }
+      ]
+    }
+  ]
+}

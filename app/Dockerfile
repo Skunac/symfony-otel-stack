@@ -27,6 +27,9 @@ RUN <<-EOF
 		apcu \
 		intl \
 		opcache \
+		grpc \
+		protobuf \
+		opentelemetry \
 		zip
 	rm -rf /var/lib/apt/lists/*
 EOF

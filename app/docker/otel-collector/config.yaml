@@ -1,0 +1,67 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+connectors:
+  # Generate RED metrics from spans, promoting identity to metric labels
+  # (company.id -> company_id, enduser.id -> enduser_id after Prometheus sanitization).
+  # Metric names are prefixed with the default namespace -> traces_span_metrics_calls_total etc.
+  span_metrics:
+    histogram:
+      explicit:
+        buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s]
+    dimensions:
+      - name: company.id
+      - name: enduser.id
+      - name: http.request.method
+      - name: http.response.status_code
+    metrics_flush_interval: 15s
+
+processors:
+  batch: {}
+
+  # RGPD: drop PII-shaped attributes centrally before signals reach the backends.
+  # This is the central enforcement point (config-driven, no app rebuild).
+  attributes/redact-logs:
+    actions:
+      - key: params # Doctrine bound parameters — contained real emails
+        action: delete
+      - key: types
+        action: delete
+  attributes/redact-traces:
+    actions:
+      - key: url.full # full URL incl. query string; keep url.path + http.route
+        action: delete
+      - key: client.address # hash client IP rather than store it
+        action: hash
+
+exporters:
+  debug:
+    verbosity: basic
+  otlp_grpc/quickwit:
+    endpoint: quickwit:7281
+    tls:
+      insecure: true
+  prometheusremotewrite:
+    endpoint: http://prometheus:9090/api/v1/write
+    tls:
+      insecure: true
+    resource_to_telemetry_conversion:
+      enabled: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [attributes/redact-traces, batch]
+      exporters: [span_metrics, otlp_grpc/quickwit, debug]
+    metrics:
+      receivers: [otlp, span_metrics]
+      processors: [batch]
+      exporters: [prometheusremotewrite, debug]
+    logs:
+      receivers: [otlp]
+      processors: [attributes/redact-logs, batch]
+      exporters: [otlp_grpc/quickwit, debug]
